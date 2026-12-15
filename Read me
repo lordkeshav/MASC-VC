@@ -1,0 +1,43 @@
+MASC-VC | Video coding under packet loss
+How does spending part of a fixed packet budget on repeated base packets affect the quality of moving targets? This repository compares packet allocation policies on procedurally generated video under clean, independent-loss and burst-loss conditions. A separate experiment compares clean-link performance with HEVC using FFmpeg and libx265.
+
+The package supports Sections 5 and 6 of the revised MASC-VC manuscript (YTUJENS-2026-2066). You can inspect the [results](results/) and [eight figures](artwork/) without running the simulations. No external video dataset is required.
+Target-region quality
+Mean peak signal-to-noise ratio in the region of interest (ROI PSNR), in dB, at 0.5625 gross bits per pixel. Higher values indicate lower reconstruction error in the target region.
+Channel	Fixed packet policy	Full policy
+Clean	18.25	18.25
+Independent loss	16.84	17.17
+Bursty loss	16.89	17.10
+These rounded means come from [audit_summary.json](results/audit_summary.json). The full policy improved mean target-region quality under both loss models. The gain did not extend to every metric. Under bursty loss, whole-frame PSNR was 31.74 dB for the full policy and 31.76 dB for the fixed policy.
+Reproduce the experiments
+Run the commands below from the repository root. Use a fresh copy to preserve the supplied results and figures, which the scripts overwrite.
+
+The reported run used Python 3.12.16 on an AMD EPYC 7763 server processor and FFmpeg 7.1.5 with libx265. The numerical and figure libraries are listed in requirements.txt. FFmpeg must be on the execution path with a working libx265 encoder and HEVC decoder. The host profile is timing- and hardware-dependent.
+Commands
+python -m pip install -r requirements.txt
+python audit/run_audit.py --jobs 4 --out results
+python audit/run_hevc.py --jobs 4 --out results
+python design/make_figures.py
+For environments with fewer available processor cores, use a smaller positive jobs value. One thread is used per numerical worker. The timing probe runs after the main worker pool closes. Figures are exported as source PDFs and 600-dot-per-inch PNGs.
+How to inspect the study
+File	Contents
+results/clip_manifest.csv	Clip identifiers and metadata
+audit/run_audit.py	Procedural video generation, classifier fitting, spatial quantization, packet scoring and repetition, erasure generators, decoding, metrics, paired intervals and the timing probe
+audit/run_hevc.py	Clean-link FFmpeg/libx265 encoding and decoding, encoded-byte matching and paired comparison
+design/make_figures.py	Figures 1–8
+results/clip_seed_results.csv	1,416 clip-by-condition rows for the transform study
+results/audit_summary.json	Configuration, group means, paired intervals and realized loss
+results/cpu_profiling.csv	Four resolutions and process timings
+results/hevc_clean_clip_results.csv	Tested clip identifiers, selected quantizers, bytes, rates and quality scores
+results/hevc_summary.json	Mean and range of achieved rates and paired quality differences
+artwork/	Manuscript PNGs and corresponding PDFs
+Experimental design
+Each test clip contains 16 frames. The transform experiment uses 144 base slots plus 72 slots for refinement and base repeats. Each logical packet is 12 bytes including the header and any padding. The nominal gross rate is 0.5625 bits per pixel. Radio framing, network headers and acknowledgements are outside that experiment. The clean-link anchor counts actual Annex B bitstream bytes and uses the nearest attainable integer quantizer setting per clip.
+
+Independent and correlated traces use the same frame-state probabilities, clip IDs and random seed schedule. Intervals resample clip differences after averaging channel seeds inside the clip. The clean-link HEVC comparison and the erasure test have distinct channel settings. Pixel average precision uses the generated foreground masks. Its values do not estimate bounding-box mean average precision.
+
+The camera shifts and target masks are available to the generator and test metric. Only the training masks are used to fit the separate encoder cue model. The test encoder receives source frames and nominal channel estimates. It does not receive target labels or the simulated losses in advance. The receiver uses actual modeled packet arrivals and its previously reconstructed frame.
+Scope and limitations
+The earlier learned-codec evaluation used different inputs. Its original manifests, checkpoints, run logs and equipment measurements are unavailable.
+
+The results are intended for reproducing the stated simulation, policy comparisons and server profiling. They do not supply a trained neural video codec, UAV123 or UAVDT or VisDrone media, a flight evaluation or an electrical energy measurement.
